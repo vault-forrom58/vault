@@ -19,6 +19,16 @@
     el.textContent = '';
     el._msgTimer = setTimeout(() => { el.textContent = text; }, 60);
   }
+  // Scrive un valore colorando numeri e simboli (aiuta a distinguere 1/l, 0/O, | ecc.)
+  function setColored(el, text){
+    el.textContent = '';
+    String(text).split(/([0-9]+|[^0-9\p{L}\s]+)/u).forEach(function(part){
+      if (!part) return;
+      if (/^[0-9]+$/.test(part)){ var d = document.createElement('span'); d.className = 'cd'; d.textContent = part; el.appendChild(d); }
+      else if (/^[^\p{L}\s]+$/u.test(part)){ var s = document.createElement('span'); s.className = 'cs'; s.textContent = part; el.appendChild(s); }
+      else el.appendChild(document.createTextNode(part));
+    });
+  }
   function clearMsg(el){
     clearTimeout(el._msgTimer);
     el.className = 'msg';
@@ -554,7 +564,38 @@
     }catch(e){
       return null;
     }
+  }  // Campi e note: un valore che inizia con www. o http(s):// diventa un link (solo http/https).
+  function webUrl(text){
+    var t = String(text || '').trim();
+    return /^(https?:\/\/|www\.)/i.test(t) ? siteToUrl(t) : null;
   }
+  function makeLink(url, text){
+    var a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'site-link';
+    a.textContent = text;
+    return a;
+  }
+  // Scrive un valore: se è un indirizzo web come link, altrimenti con numeri e simboli colorati
+  function setValue(el, text){
+    var url = webUrl(text);
+    if (url){ el.textContent = ''; el.appendChild(makeLink(url, String(text).trim())); }
+    else setColored(el, text);
+  }
+  // Testo delle note con gli indirizzi web cliccabili
+  function setLinkedText(el, text){
+    el.textContent = '';
+    var re = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+)/gi, last = 0, m;
+    text = String(text);
+    while ((m = re.exec(text))){
+      var w = m[0].replace(/[.,;:!?)\]]+$/, ''), url = webUrl(w);
+      if (!url) continue;
+      el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      el.appendChild(makeLink(url, w));
+      last = m.index + w.length; re.lastIndex = last;
+    }
+    el.appendChild(document.createTextNode(text.slice(last)));
+  }
+
 
   const openIds = new Set(); // schede aperte (di default tutte chiuse)
   function renderEntries(){
@@ -624,7 +665,7 @@
       const userCell = document.createElement('div');
       userCell.className = 'pw-cell';
       const userSpan = document.createElement('span');
-      userSpan.textContent = entry.user || '—';
+      setValue(userSpan, entry.user || '—');
       userCell.appendChild(userSpan);
       if (entry.user){
         userCell.appendChild(makeCopyButton(() => entry.user, 'copia utente di ' + nm));
@@ -648,7 +689,7 @@
       btnToggle.setAttribute('aria-pressed', 'false');
       btnToggle.addEventListener('click', () => {
         const visible = pwSpan.dataset.visible === 'true';
-        pwSpan.textContent = visible ? '••••••••••' : (entry.pass || 'vuoto');
+        if (visible) pwSpan.textContent = '••••••••••'; else setColored(pwSpan, entry.pass || 'vuoto');
         pwSpan.dataset.visible = visible ? 'false' : 'true';
         pwSpan.setAttribute('aria-hidden', visible ? 'true' : 'false');
         btnToggle.textContent = visible ? 'mostra' : 'nascondi';
@@ -692,7 +733,7 @@
           let vis = false;
           tb.addEventListener('click', () => {
             vis = !vis;
-            span.textContent = vis ? (f.value || 'vuoto') : '••••••••••';
+            if (vis) setColored(span, f.value || 'vuoto'); else span.textContent = '••••••••••';
             span.className = vis ? '' : 'pw-mask';
             span.setAttribute('aria-hidden', vis ? 'false' : 'true');
             tb.textContent = vis ? 'nascondi' : 'mostra';
@@ -703,7 +744,7 @@
           cell.appendChild(span);
           cell.appendChild(tb);
         } else {
-          span.textContent = f.value || '—';
+          setValue(span, f.value || '—');
           cell.appendChild(span);
         }
         td.appendChild(cell);
@@ -714,7 +755,7 @@
         const tdNotes = document.createElement('td');
         tdNotes.dataset.label = 'Note';
         tdNotes.className = 'notes-cell';
-        tdNotes.textContent = entry.notes;
+        setLinkedText(tdNotes, entry.notes);
         tr.appendChild(tdNotes);
       }
 

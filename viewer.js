@@ -16,6 +16,16 @@
     el.textContent = '';
     el._t = setTimeout(function(){ el.textContent = text; }, 60);
   }
+  // Scrive un valore colorando numeri e simboli (aiuta a distinguere 1/l, 0/O, | ecc.)
+  function setColored(el, text){
+    el.textContent = '';
+    String(text).split(/([0-9]+|[^0-9\p{L}\s]+)/u).forEach(function(part){
+      if (!part) return;
+      if (/^[0-9]+$/.test(part)){ var d = document.createElement('span'); d.className = 'cd'; d.textContent = part; el.appendChild(d); }
+      else if (/^[^\p{L}\s]+$/u.test(part)){ var s = document.createElement('span'); s.className = 'cs'; s.textContent = part; el.appendChild(s); }
+      else el.appendChild(document.createTextNode(part));
+    });
+  }
   function clearMsg(el){ clearTimeout(el._t); el.className = 'msg'; el.textContent = ''; }
   function announce(text){
     var live = $('srLive'); live.textContent = '';
@@ -107,6 +117,38 @@
     }catch(e){ return null; }
   }
 
+  // Campi e note: un valore che inizia con www. o http(s):// diventa un link (solo http/https).
+  function webUrl(text){
+    var t = String(text || '').trim();
+    return /^(https?:\/\/|www\.)/i.test(t) ? siteToUrl(t) : null;
+  }
+  function makeLink(url, text){
+    var a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'site-link';
+    a.textContent = text;
+    return a;
+  }
+  // Scrive un valore: se è un indirizzo web come link, altrimenti con numeri e simboli colorati
+  function setValue(el, text){
+    var url = webUrl(text);
+    if (url){ el.textContent = ''; el.appendChild(makeLink(url, String(text).trim())); }
+    else setColored(el, text);
+  }
+  // Testo delle note con gli indirizzi web cliccabili
+  function setLinkedText(el, text){
+    el.textContent = '';
+    var re = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+)/gi, last = 0, m;
+    text = String(text);
+    while ((m = re.exec(text))){
+      var w = m[0].replace(/[.,;:!?)\]]+$/, ''), url = webUrl(w);
+      if (!url) continue;
+      el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      el.appendChild(makeLink(url, w));
+      last = m.index + w.length; re.lastIndex = last;
+    }
+    el.appendChild(document.createTextNode(text.slice(last)));
+  }
+
   var openKeys = {}; // schede aperte (di default tutte chiuse)
   function render(){
     var list = $('list');
@@ -157,7 +199,7 @@
       if (e.user){
         var fu = field('Utente');
         var vu = document.createElement('div'); vu.className = 'v';
-        var tu = document.createElement('span'); tu.className = 't'; tu.textContent = e.user;
+        var tu = document.createElement('span'); tu.className = 't'; setValue(tu, e.user);
         var bu = document.createElement('div'); bu.className = 'b';
         bu.appendChild(copyBtn(function(){ return e.user; }, 'copia utente di ' + nm));
         vu.appendChild(tu); vu.appendChild(bu); fu.appendChild(vu); card.appendChild(fu);
@@ -171,7 +213,7 @@
       var shownPw = false;
       var eye = mkBtn('mostra', function(){
         shownPw = !shownPw;
-        tp.textContent = shownPw ? (e.pass || 'vuoto') : '••••••••••';
+        if (shownPw) setColored(tp, e.pass || 'vuoto'); else tp.textContent = '••••••••••';
         tp.className = shownPw ? 't' : 't mask';
         eye.textContent = shownPw ? 'nascondi' : 'mostra';
         tp.setAttribute('aria-hidden', shownPw ? 'false' : 'true');
@@ -198,7 +240,7 @@
           var vis = false;
           var eyeF = mkBtn('mostra', function(){
             vis = !vis;
-            tf.textContent = vis ? (f.value || 'vuoto') : '••••••••••';
+            if (vis) setColored(tf, f.value || 'vuoto'); else tf.textContent = '••••••••••';
             tf.className = vis ? 't' : 't mask';
             tf.setAttribute('aria-hidden', vis ? 'false' : 'true');
             eyeF.textContent = vis ? 'nascondi' : 'mostra';
@@ -210,14 +252,14 @@
           eyeF.setAttribute('aria-pressed', 'false');
           bf.appendChild(eyeF);
         } else {
-          tf.className = 't'; tf.textContent = f.value || '—';
+          tf.className = 't'; setValue(tf, f.value || '—');
         }
         vf.appendChild(tf); vf.appendChild(bf); ff.appendChild(vf); card.appendChild(ff);
       });
 
       if (e.notes){
         var fn = field('Note');
-        var n = document.createElement('div'); n.className = 'n'; n.textContent = e.notes;
+        var n = document.createElement('div'); n.className = 'n'; setLinkedText(n, e.notes);
         fn.appendChild(n); card.appendChild(fn);
       }
       // tutto quello che segue il titolo va nel corpo apribile
